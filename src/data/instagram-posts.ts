@@ -15,6 +15,7 @@ export type InstagramPost = {
   caption: string;
   records: InstagramRecord[];
   note?: string;
+  source?: "manual";
 };
 
 export type InstagramSnapshot = {

@@ -1,15 +1,15 @@
 import { ArrowRight, ArrowUpRight, Instagram } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cells, getMember, members } from "../../shared/domain";
-import { instagramSnapshot } from "../data/instagram-posts";
+import type { InstagramPost } from "../data/instagram-posts";
 import { countLatestCellsByMember, filterPosts, formatPostDate, matchesMember, type MemberFilter, type TopicFilter } from "../lib/instagram-posts";
 import { TopicIcon } from "./TopicIcon";
 
 type OpenArchive = (topic: TopicFilter, member?: MemberFilter) => void;
-const latestCellCounts = countLatestCellsByMember(instagramSnapshot.posts);
 
-export function RecordBoard({ onOpen }: { onOpen: OpenArchive }) {
+export function RecordBoard({ onOpen, posts }: { onOpen: OpenArchive; posts: InstagramPost[] }) {
   const [member, setMember] = useState<MemberFilter>("all");
+  const latestCellCounts = useMemo(() => countLatestCellsByMember(posts), [posts]);
 
   return (
     <>
@@ -33,7 +33,7 @@ export function RecordBoard({ onOpen }: { onOpen: OpenArchive }) {
           aria-pressed={member === "all"}
           onClick={() => setMember("all")}
         >
-          みんな <span>{instagramSnapshot.posts.filter((post) => post.records.length > 0).length}</span>
+          みんな <span>{posts.filter((post) => post.records.length > 0).length}</span>
         </button>
         {members.map((person) => (
           <button
@@ -44,21 +44,21 @@ export function RecordBoard({ onOpen }: { onOpen: OpenArchive }) {
             onClick={() => setMember(person.id)}
           >
             <span className="member-dot" />{person.name}
-            <span>{filterPosts(instagramSnapshot.posts, "all", person.id).length}</span>
+            <span>{filterPosts(posts, "all", person.id).length}</span>
           </button>
         ))}
       </div>
       <section className="record-board" aria-label="お題ごとの記録">
         {cells.map((cell, index) => {
-          const posts = filterPosts(instagramSnapshot.posts, cell.id, member);
-          const latest = posts[0]?.records.find((record) => record.cellId === cell.id && matchesMember(record.memberId, member));
+          const matchingPosts = filterPosts(posts, cell.id, member);
+          const latest = matchingPosts[0]?.records.find((record) => record.cellId === cell.id && matchesMember(record.memberId, member));
           const person = latest?.memberId ? getMember(latest.memberId) : null;
           return (
             <button
               key={cell.id}
               type="button"
-              className={`topic-tile ${posts.length ? "has-records" : "no-records"} ${person ? `is-bingo-filled ${person.colorClass}` : ""}`}
-              aria-label={`${cell.title}の投稿 ${posts.length}件を見る`}
+              className={`topic-tile ${matchingPosts.length ? "has-records" : "no-records"} ${person ? `is-bingo-filled ${person.colorClass}` : ""}`}
+              aria-label={`${cell.title}の投稿 ${matchingPosts.length}件を見る`}
               onClick={() => onOpen(cell.id, member)}
             >
               <span className="topic-tile-top">
@@ -70,9 +70,9 @@ export function RecordBoard({ onOpen }: { onOpen: OpenArchive }) {
                 {latest ? latest.value ?? "値は未確認" : "—"}
               </strong>
               <span className="topic-author">
-                {person ? <><span className={`member-dot ${person.colorClass}`} />{person.name}</> : posts.length ? "メンバー未確認" : "これからの発見"}
+                {person ? <><span className={`member-dot ${person.colorClass}`} />{person.name}</> : matchingPosts.length ? "メンバー未確認" : "これからの発見"}
               </span>
-              <span className="topic-tile-bottom"><span>{posts.length}件の投稿</span><ArrowUpRight size={14} aria-hidden="true" /></span>
+              <span className="topic-tile-bottom"><span>{matchingPosts.length}件の投稿</span><ArrowUpRight size={14} aria-hidden="true" /></span>
             </button>
           );
         })}
@@ -81,8 +81,8 @@ export function RecordBoard({ onOpen }: { onOpen: OpenArchive }) {
   );
 }
 
-export function RecentPosts({ onOpen }: { onOpen: OpenArchive }) {
-  const posts = filterPosts(instagramSnapshot.posts, "all", "all").filter((post) => post.records.length > 0).slice(0, 3);
+export function RecentPosts({ onOpen, posts: allPosts }: { onOpen: OpenArchive; posts: InstagramPost[] }) {
+  const posts = filterPosts(allPosts, "all", "all").filter((post) => post.records.length > 0).slice(0, 3);
   return (
     <section className="recent-section" aria-labelledby="recent-title">
       <div className="section-heading">

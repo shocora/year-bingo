@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Grid2X2, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowUpRight, BookOpen, Grid2X2, Pencil, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MAX_VALUE_LENGTH,
@@ -17,8 +17,9 @@ import {
   type Values
 } from "../shared/domain";
 import { PostArchive } from "./components/PostArchive";
+import { ManualPostForm } from "./components/ManualPostForm";
 import { RecentPosts, RecordBoard } from "./components/RecordBoard";
-import { instagramSnapshot } from "./data/instagram-posts";
+import { instagramSnapshot, type InstagramPost } from "./data/instagram-posts";
 import { countPostsByCell, formatPostDate, getLatestRecordByCell, type MemberFilter, type TopicFilter } from "./lib/instagram-posts";
 
 type SyncState = "loading" | "ready" | "saving" | "offline";
@@ -41,9 +42,6 @@ type DragState = {
 };
 
 const dragThreshold = 8;
-const postCounts = countPostsByCell(instagramSnapshot.posts);
-const latestRecordByCell = getLatestRecordByCell(instagramSnapshot.posts);
-const completedCellCount = Object.values(postCounts).filter((count) => count > 0).length;
 const bingoLines = [
   [0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [10, 11, 12, 13, 14], [15, 16, 17, 18, 19], [20, 21, 22, 23, 24],
   [0, 5, 10, 15, 20], [1, 6, 11, 16, 21], [2, 7, 12, 17, 22], [3, 8, 13, 18, 23], [4, 9, 14, 19, 24],
@@ -52,6 +50,8 @@ const bingoLines = [
 
 export default function App() {
   const [archiveSelection, setArchiveSelection] = useState<{ topic: TopicFilter; member: MemberFilter } | null>(null);
+  const [manualPostFormOpen, setManualPostFormOpen] = useState(false);
+  const [manualPosts, setManualPosts] = useState<InstagramPost[]>([]);
   const [editing, setEditing] = useState(false);
   const openArchive = useCallback((topic: TopicFilter, member: MemberFilter = "all") => {
     setArchiveSelection({ topic, member });
@@ -63,24 +63,33 @@ export default function App() {
   const [version, setVersion] = useState<number | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [dragging, setDragging] = useState<DragState | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const isSavingRef = useRef(false);
+  const dirtyRef = useRef(false);
   const draggingRef = useRef<DragState | null>(null);
-  const savedValuesRef = useRef<Values>(createEmptyValues());
-  const valueSaveTimersRef = useRef<Partial<Record<CellId, number>>>({});
+
+  const posts = useMemo(
+    () => [...manualPosts, ...instagramSnapshot.posts].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")),
+    [manualPosts]
+  );
+  const postCounts = useMemo(() => countPostsByCell(posts), [posts]);
+  const latestRecordByCell = useMemo(() => getLatestRecordByCell(posts), [posts]);
+  const completedCellCount = useMemo(() => Object.values(postCounts).filter((count) => count > 0).length, [postCounts]);
 
   const selectedMember = selectedMemberId === "clear" ? null : getMember(selectedMemberId);
 
   const applyRemoteState = useCallback((state: RemoteState) => {
     setPlacements(sanitizePlacements(state.placements));
-    const nextValues = sanitizeValues(state.values);
-    setValues(nextValues);
-    savedValuesRef.current = nextValues;
+    setValues(sanitizeValues(state.values));
     setVersion(state.version);
     setUpdatedAt(state.updatedAt);
     setSyncState("ready");
+    dirtyRef.current = false;
+    setHasUnsavedChanges(false);
   }, []);
 
-  const loadState = useCallback(async () => {
+  const loadState = useCallback(async (force = false) => {
+    if (dirtyRef.current && !force) return;
     try {
       const response = await fetch("/api/state", {
         headers: { accept: "application/json" },
@@ -102,8 +111,21 @@ export default function App() {
   }, [loadState]);
 
   useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/posts", { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!response.ok) throw new Error(`GET /api/posts failed: ${response.status}`);
+        const result = await response.json() as { posts?: InstagramPost[] };
+        setManualPosts(Array.isArray(result.posts) ? result.posts : []);
+      } catch {
+        setManualPosts([]);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
     const intervalId = window.setInterval(() => {
-      if (!isSavingRef.current && !draggingRef.current) {
+      if (!isSavingRef.current && !draggingRef.current && !dirtyRef.current) {
         void loadState();
       }
     }, 7000);
@@ -111,47 +133,37 @@ export default function App() {
     return () => window.clearInterval(intervalId);
   }, [loadState]);
 
-  useEffect(() => {
-    return () => {
-      for (const timerId of Object.values(valueSaveTimersRef.current)) {
-        window.clearTimeout(timerId);
-      }
-    };
+  const applyLocalAction = useCallback((action: BingoAction) => {
+    if (action.type === "setValue") {
+      setValues((currentValues) => applyStateAction({ placements: createEmptyPlacements(), values: currentValues }, action).values);
+    } else {
+      setPlacements((currentPlacements) => applyStateAction({ placements: currentPlacements, values: createEmptyValues() }, action).placements);
+    }
+    dirtyRef.current = true;
+    setHasUnsavedChanges(true);
+    setSyncState("ready");
   }, []);
 
-  const commitAction = useCallback(
-    async (action: BingoAction) => {
-      setPlacements((currentPlacements) =>
-        applyStateAction({ placements: currentPlacements, values }, action).placements
-      );
-      setValues((currentValues) => applyStateAction({ placements, values: currentValues }, action).values);
-      setSyncState("saving");
-      isSavingRef.current = true;
-
-      try {
-        const response = await fetch("/api/state", {
-          method: "PATCH",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json"
-          },
-          body: JSON.stringify(action)
-        });
-
-        if (!response.ok) {
-          throw new Error(`PATCH /api/state failed: ${response.status}`);
-        }
-
-        applyRemoteState((await response.json()) as RemoteState);
-      } catch {
-        setSyncState("offline");
-        void loadState();
-      } finally {
-        isSavingRef.current = false;
-      }
-    },
-    [applyRemoteState, loadState, placements, values]
-  );
+  const saveBoard = useCallback(async () => {
+    if (!dirtyRef.current || isSavingRef.current) return;
+    setSyncState("saving");
+    isSavingRef.current = true;
+    try {
+      const response = await fetch("/api/state", {
+        method: "PUT",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ placements, values })
+      });
+      if (!response.ok) throw new Error(`PUT /api/state failed: ${response.status}`);
+      applyRemoteState((await response.json()) as RemoteState);
+    } catch {
+      setSyncState("offline");
+      dirtyRef.current = true;
+      setHasUnsavedChanges(true);
+    } finally {
+      isSavingRef.current = false;
+    }
+  }, [applyRemoteState, placements, values]);
 
   const handleCellTap = useCallback(
     (cellId: CellId) => {
@@ -161,43 +173,16 @@ export default function App() {
 
       const memberId = selectedMemberId === "clear" ? null : selectedMemberId;
       const nextMemberId = placements[cellId] === memberId ? null : memberId;
-      void commitAction({ type: "set", cellId, memberId: nextMemberId });
+      applyLocalAction({ type: "set", cellId, memberId: nextMemberId });
     },
-    [commitAction, placements, selectedMemberId]
-  );
-
-  const commitCellValue = useCallback(
-    (cellId: CellId, nextValue = values[cellId] ?? "") => {
-      const value = nextValue.slice(0, MAX_VALUE_LENGTH);
-      const timerId = valueSaveTimersRef.current[cellId];
-
-      if (timerId) {
-        window.clearTimeout(timerId);
-        delete valueSaveTimersRef.current[cellId];
-      }
-
-      if (value === savedValuesRef.current[cellId]) {
-        return;
-      }
-
-      void commitAction({ type: "setValue", cellId, value });
-    },
-    [commitAction, values]
+    [applyLocalAction, placements, selectedMemberId]
   );
 
   const handleValueInput = useCallback(
     (cellId: CellId, value: string) => {
-      const nextValue = value.slice(0, MAX_VALUE_LENGTH);
-      const timerId = valueSaveTimersRef.current[cellId];
-
-      if (timerId) {
-        window.clearTimeout(timerId);
-      }
-
-      setValues((currentValues) => ({ ...currentValues, [cellId]: nextValue }));
-      valueSaveTimersRef.current[cellId] = window.setTimeout(() => commitCellValue(cellId, nextValue), 700);
+      applyLocalAction({ type: "setValue", cellId, value: value.slice(0, MAX_VALUE_LENGTH) });
     },
-    [commitCellValue]
+    [applyLocalAction]
   );
 
   const startDrag = useCallback(
@@ -278,7 +263,7 @@ export default function App() {
               memberId: currentDragging.memberId
             };
 
-      void commitAction(action);
+      applyLocalAction(action);
     };
 
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
@@ -290,7 +275,7 @@ export default function App() {
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
     };
-  }, [commitAction, dragging]);
+  }, [applyLocalAction, dragging]);
 
   const filledCount = useMemo(
     () => Object.values(placements).filter((memberId) => memberId !== null).length,
@@ -311,6 +296,22 @@ export default function App() {
 
   const completedLineCount = bingoLines.filter((line) => line.every((index) => postCounts[cells[index].id] > 0)).length;
 
+  const handleManualPostCreated = useCallback((post: InstagramPost) => {
+    setManualPosts((current) => [post, ...current]);
+    const record = post.records[0];
+    if (record) setArchiveSelection({ topic: record.cellId, member: "all" });
+  }, []);
+
+  const handleDeletePost = useCallback(async (postId: string) => {
+    if (!window.confirm("この手動投稿を削除しますか？")) return;
+    const response = await fetch(`/api/posts?id=${encodeURIComponent(postId)}`, { method: "DELETE", headers: { accept: "application/json" } });
+    if (!response.ok) {
+      window.alert("投稿を削除できませんでした。もう一度お試しください。");
+      return;
+    }
+    setManualPosts((current) => current.filter((post) => post.id !== postId));
+  }, []);
+
   const statusLabel = useMemo(() => {
     if (syncState === "loading") {
       return "読み込み中";
@@ -321,11 +322,13 @@ export default function App() {
     }
 
     if (syncState === "offline") {
-      return "共有に未接続";
+      return "保存に失敗しました";
     }
 
+    if (hasUnsavedChanges) return "未保存の変更";
+
     return updatedAt ? `同期済み ${formatUpdatedAt(updatedAt)}` : "同期済み";
-  }, [syncState, updatedAt]);
+  }, [hasUnsavedChanges, syncState, updatedAt]);
 
   return (
     <main className="app-shell">
@@ -347,7 +350,7 @@ export default function App() {
         </div>
         <div className="exploration-summary" aria-label="収録した投稿の集計">
           <div className="summary-primary"><span>投稿済みのマス</span><strong>{completedCellCount}<small>/ 25</small></strong><div className="mini-bingo" aria-hidden="true">{cells.map((cell) => { const memberId = latestRecordByCell[cell.id]?.memberId; const member = memberId ? getMember(memberId) : null; return <i key={cell.id} className={member?.colorClass ?? ""} />; })}</div></div>
-          <div className="summary-secondary"><div><strong>{completedLineCount}</strong><span>完成ライン</span></div><div><strong>{instagramSnapshot.posts.length}</strong><span>投稿の記録</span></div></div>
+          <div className="summary-secondary"><div><strong>{completedLineCount}</strong><span>完成ライン</span></div><div><strong>{posts.length}</strong><span>投稿の記録</span></div></div>
         </div>
       </section>
 
@@ -357,13 +360,19 @@ export default function App() {
             <button type="button" className={!editing ? "is-active" : ""} aria-pressed={!editing} onClick={() => setEditing(false)}><Grid2X2 size={16} aria-hidden="true" />お題から探す</button>
             <button type="button" className={editing ? "is-active" : ""} aria-pressed={editing} onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" />ボードを編集</button>
           </nav>
-          <button className="archive-open" type="button" aria-label={`すべての投稿 ${instagramSnapshot.posts.length}件を見る`} onClick={() => openArchive("all")}><BookOpen size={16} aria-hidden="true" /><span>すべての投稿</span><span className="archive-total">{instagramSnapshot.posts.length}</span></button>
+          <div className="board-actions">
+            <button className="register-post-button" type="button" onClick={() => setManualPostFormOpen(true)}><Plus size={16} aria-hidden="true" /><span>投稿を登録</span></button>
+            <button className="archive-open" type="button" aria-label={`すべての投稿 ${posts.length}件を見る`} onClick={() => openArchive("all")}><BookOpen size={16} aria-hidden="true" /><span>すべての投稿</span><span className="archive-total">{posts.length}</span></button>
+          </div>
         </div>
 
-        {!editing ? <RecordBoard onOpen={openArchive} /> : <>
+        {!editing ? <RecordBoard onOpen={openArchive} posts={posts} /> : <>
       <section className="editor-intro" aria-label="編集の状態">
-        <div><h2>担当と記録をセット</h2><p>メンバーを選んでマスをタップ。数値は直接入力できます。</p></div>
-        <div className="status-stack"><span className={`sync-pill sync-${syncState}`}><i />{statusLabel}</span><span className="count-pill">担当設定 {filledCount}/25 {version ? <span className="version-text">v{version}</span> : null}</span></div>
+        <div><h2>担当と記録をセット</h2><p>編集後に「変更を保存」を押すと、全員の画面へ反映されます。</p></div>
+        <div className="editor-save-area">
+          <div className="status-stack"><span className={`sync-pill sync-${syncState} ${hasUnsavedChanges ? "sync-dirty" : ""}`}><i />{statusLabel}</span><span className="count-pill">担当設定 {filledCount}/25 {version ? <span className="version-text">v{version}</span> : null}</span></div>
+          <button className="save-board-button" type="button" disabled={!hasUnsavedChanges || syncState === "saving" || syncState === "loading"} onClick={() => void saveBoard()}><Save size={15} aria-hidden="true" />{syncState === "saving" ? "保存中…" : "変更を保存"}</button>
+        </div>
       </section>
 
       <section className="member-dock" aria-label="メンバー">
@@ -408,7 +417,9 @@ export default function App() {
           <button
             className="icon-button compact"
             type="button"
-            onClick={() => void loadState()}
+            onClick={() => {
+              if (!hasUnsavedChanges || window.confirm("未保存の変更を破棄して再読み込みしますか？")) void loadState(true);
+            }}
             aria-label="再読み込み"
             title="再読み込み"
           >
@@ -444,7 +455,6 @@ export default function App() {
                   value={value}
                   placeholder="入力"
                   onInput={(event) => handleValueInput(cell.id, event.currentTarget.value)}
-                  onBlur={(event) => commitCellValue(cell.id, event.currentTarget.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
                       event.currentTarget.blur();
@@ -481,7 +491,7 @@ export default function App() {
         <div className="board-footnote"><span><span className="live-dot" />投稿データをアプリに収録済み</span><span>{formatPostDate(instagramSnapshot.capturedAt)} 更新</span></div>
       </section>
 
-      <RecentPosts onOpen={openArchive} />
+      <RecentPosts onOpen={openArchive} posts={posts} />
 
       <details className="source-board">
         <summary>25のお題を、元のビンゴカードで見る</summary>
@@ -490,7 +500,8 @@ export default function App() {
 
       <footer className="site-footer"><span>小さな発見を、今年の思い出に。</span><span>YEAR BINGO / 2026</span></footer>
 
-      {archiveSelection !== null && <PostArchive initialTopic={archiveSelection.topic} initialMember={archiveSelection.member} onClose={() => setArchiveSelection(null)} />}
+      {archiveSelection !== null && <PostArchive initialTopic={archiveSelection.topic} initialMember={archiveSelection.member} posts={posts} onDelete={handleDeletePost} onClose={() => setArchiveSelection(null)} />}
+      {manualPostFormOpen && <ManualPostForm onCreated={handleManualPostCreated} onClose={() => setManualPostFormOpen(false)} />}
 
       {dragging?.active ? (
         <div className={`drag-ghost ${getMember(dragging.memberId)?.colorClass ?? ""}`} style={{ left: dragging.x, top: dragging.y }}>

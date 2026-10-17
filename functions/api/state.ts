@@ -55,12 +55,31 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return jsonResponse(nextState);
   }
 
+  if (request.method === "PUT") {
+    const state = await readState(request);
+    if (!state) return jsonResponse({ error: "Invalid state" }, 400);
+    return jsonResponse(await saveStateData(env.DB, state));
+  }
+
   return jsonResponse({ error: "Method not allowed" }, 405, {
-    allow: "GET, PATCH, OPTIONS"
+    allow: "GET, PATCH, PUT, OPTIONS"
   });
 };
 
+async function readState(request: Request): Promise<BingoStateData | null> {
+  const value = await readJson(request);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!record.placements || !record.values) return null;
+  return sanitizeState(value);
+}
+
 async function readAction(request: Request): Promise<BingoAction | null> {
+  const value = await readJson(request);
+  return value ? parseAction(value) : null;
+}
+
+async function readJson(request: Request): Promise<unknown | null> {
   const contentType = request.headers.get("content-type") ?? "";
 
   if (!contentType.toLowerCase().includes("application/json")) {
@@ -80,7 +99,7 @@ async function readAction(request: Request): Promise<BingoAction | null> {
   }
 
   try {
-    return parseAction(JSON.parse(bodyText));
+    return JSON.parse(bodyText) as unknown;
   } catch {
     return null;
   }
@@ -115,7 +134,12 @@ async function getStoredState(db: D1Database): Promise<StoredState> {
 async function saveStateData(db: D1Database, state: BingoStateData): Promise<StoredState> {
   await db
     .prepare(
-      "UPDATE bingo_state SET data = ?1, version = version + 1, updated_at = datetime('now') WHERE id = ?2"
+      `INSERT INTO bingo_state (id, data, version, updated_at)
+       VALUES (?2, ?1, 1, datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         data = excluded.data,
+         version = bingo_state.version + 1,
+         updated_at = datetime('now')`
     )
     .bind(JSON.stringify(state), STATE_ID)
     .run();

@@ -61,10 +61,13 @@ h1 > span { color: #64835a; }
 .summary-secondary span { display: block; font-size: 10px; color: #849175; margin-top: 5px; white-space: nowrap; }
 .board-panel { padding: 26px; background: var(--paper); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 3px 12px #2c402403; }
 .board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.board-actions { display: flex; align-items: center; gap: 12px; }
 .view-switch { display: flex; gap: 4px; background: #f3f5ef; padding: 4px; border-radius: 11px; }
 .view-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 16px; border-radius: 8px; background: transparent; color: #7b867a; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .view-switch button.is-active { background: var(--green); color: white; box-shadow: 0 2px 5px #274c351a; }
 .archive-open { display: flex; align-items: center; gap: 8px; background: transparent; color: var(--green); min-height: 38px; font-size: 12px; font-weight: 700; padding: 7px 0 7px 10px; }
+.register-post-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 11px; border: 1px solid #bfd0b1; border-radius: 8px; background: #f1f6ed; color: #46683a; font-size: 11px; font-weight: 700; }
+.register-post-button:hover { background: #e6f0df; }
 .archive-total { display: inline-flex; justify-content: center; align-items: center; padding: 3px 7px; border-radius: 5px; background: #edf2e8; font-size: 10px; }
 .record-board-intro { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin: 23px 0 18px; }
 .record-board-intro p { margin: 0; font-size: 12px; color: #7a8477; line-height: 1.6; }
@@ -145,12 +148,18 @@ h1 > span { color: #64835a; }
 .editor-intro { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 25px 0 18px; }
 .editor-intro h2 { margin: 0; font-size: 17px; }
 .editor-intro p { margin: 7px 0 0; font-size: 11px; color: var(--muted); line-height: 1.7; }
+.editor-save-area { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
 .status-stack { display: grid; justify-items: end; gap: 7px; flex-shrink: 0; }
 .sync-pill { display: inline-flex; gap: 5px; align-items: center; font-size: 10px; color: #739066; white-space: nowrap; }
 .sync-pill i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .sync-offline { color: #a18c68; }
 .sync-saving { color: #658bae; }
+.sync-dirty { color: #a2762f; }
 .count-pill { color: #909b85; font-size: 10px; }
+.save-board-button, .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 9px 14px; border-radius: 9px; font-size: 11px; font-weight: 700; }
+.save-board-button, .primary-button { background: var(--green); color: #fff; }
+.save-board-button:disabled, .primary-button:disabled { background: #aab7a5; }
+.secondary-button { border: 1px solid var(--line); background: #fff; color: #74806a; }
 .version-text { font-size: 8px; opacity: .6; }
 .member-dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
 .member-chip { min-width: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; min-height: 52px; padding: 8px 6px; border: 1px solid #e4e8df; border-radius: 10px; background: white; color: var(--chip-text); touch-action: none; cursor: grab; }
@@ -195,6 +204,10 @@ h1 > span { color: #64835a; }
 .post-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; align-items: start; }
 .post-card { min-width: 0; padding: 18px; border: 1px solid #e2e8d9; border-radius: 13px; background: #fff; }
 .post-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: #929e85; }
+.post-card-header > span { display: inline-flex; align-items: center; gap: 7px; }
+.post-card-header em { padding: 3px 6px; border-radius: 4px; background: #edf3e7; color: #638052; font-size: 8px; font-style: normal; font-weight: 700; }
+.post-card-actions { margin-left: auto; }
+.post-delete-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: #faf0ee; color: #a8675d; }
 .source-link { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; color: #738e5c; font-size: 10px; text-underline-offset: 4px; text-decoration-color: #c7d3ba; }
 .post-records { display: grid; gap: 12px; padding: 0; margin: 12px 0; list-style: none; }
 .post-records li { padding: 12px; border-radius: 8px; background: #f4f7ee; }
@@ -211,6 +224,15 @@ h1 > span { color: #64835a; }
 .post-empty { display: grid; justify-items: center; padding: 42px 16px; border: 1px dashed #d5dfc7; border-radius: 13px; color: #91a37c; margin: 20px 0 25px; text-align: center; }
 .post-empty p { color: #647a4f; font-size: 13px; line-height: 1.8; }
 .post-empty span { font-size: 11px; line-height: 1.8; }
+.manual-post-form { min-height: 0; overflow-y: auto; padding: 24px 28px 28px; }
+.manual-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.manual-form-grid label { display: grid; gap: 7px; min-width: 0; color: #687b60; font-size: 10px; font-weight: 700; }
+.manual-form-grid input, .manual-form-grid select, .manual-form-grid textarea { width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid #dbe3d4; border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 400; }
+.manual-form-grid input, .manual-form-grid select { min-height: 43px; }
+.manual-form-grid textarea { resize: vertical; line-height: 1.7; }
+.manual-form-wide { grid-column: 1 / -1; }
+.form-error { margin: 14px 0 0; padding: 10px 12px; border-radius: 7px; background: #fff0ee; color: #a74e42; font-size: 11px; }
+.manual-form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @media (max-width: 850px) {
@@ -251,12 +273,15 @@ h1 > span { color: #64835a; }
   .summary-secondary span { font-size: 8px; margin-top: 5px; }
   .board-panel { padding: 12px 7px 11px; border-radius: 15px; }
   .board-toolbar { gap: 5px; }
+  .board-actions { gap: 3px; }
   .view-switch { gap: 2px; padding: 3px; border-radius: 8px; }
   .view-switch button { min-height: 33px; gap: 5px; padding: 0 8px; font-size: 10px; border-radius: 6px; }
   .view-switch button svg { width: 13px; height: 13px; }
   .archive-open { padding: 6px 3px; gap: 4px; min-height: 35px; }
   .archive-open > span:not(.archive-total) { display: none; }
   .archive-total { font-size: 9px; padding: 2px 5px; }
+  .register-post-button { min-height: 34px; padding: 6px 7px; font-size: 9px; gap: 4px; }
+  .register-post-button svg { width: 13px; height: 13px; }
   .record-board-intro { margin: 18px 3px 12px; gap: 4px; }
   .record-board-intro p { font-size: 9px; }
   .record-board-intro > span { font-size: 8px; }
@@ -310,6 +335,8 @@ h1 > span { color: #64835a; }
   .editor-intro h2 { font-size: 14px; }
   .editor-intro p { font-size: 9px; }
   .sync-pill, .count-pill { font-size: 8px; }
+  .editor-save-area { display: grid; justify-items: end; gap: 7px; }
+  .save-board-button { min-height: 35px; padding: 7px 9px; font-size: 9px; }
   .version-text { display: none; }
   .member-dock { gap: 5px; }
   .member-chip { display: grid; justify-items: center; min-height: 66px; padding: 8px 3px; gap: 4px; border-radius: 7px; }
@@ -337,6 +364,11 @@ h1 > span { color: #64835a; }
   .post-list { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .post-card { padding: 16px; }
   .record-result strong { font-size: 23px; }
+  .manual-post-form { padding: 18px 20px calc(24px + env(safe-area-inset-bottom)); }
+  .manual-form-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .manual-form-wide { grid-column: auto; }
+  .manual-form-grid input, .manual-form-grid select, .manual-form-grid textarea { font-size: 16px; }
+  .manual-form-actions { position: sticky; bottom: 0; padding-top: 12px; background: #fbfcf7; }
 }
 
 @media (max-width: 359px) {

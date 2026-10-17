@@ -1,4 +1,4 @@
-import { ExternalLink, ImageIcon, X } from "lucide-react";
+import { ExternalLink, ImageIcon, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cells, getMember, members } from "../../shared/domain";
 import { instagramSnapshot, type InstagramPost } from "../data/instagram-posts";
@@ -11,14 +11,14 @@ import {
   type TopicFilter
 } from "../lib/instagram-posts";
 
-const postCounts = countPostsByCell(instagramSnapshot.posts);
-const hasUnknownMembers = instagramSnapshot.posts.some((post) => post.records.some((record) => !record.memberId));
-
-export function PostArchive({ initialTopic, initialMember = "all", onClose }: { initialTopic: TopicFilter; initialMember?: MemberFilter; onClose: () => void }) {
+export function PostArchive({ initialTopic, initialMember = "all", posts: allPosts, onClose, onDelete }: { initialTopic: TopicFilter; initialMember?: MemberFilter; posts: InstagramPost[]; onClose: () => void; onDelete: (postId: string) => Promise<void> }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [topic, setTopic] = useState<TopicFilter>(initialTopic);
   const [member, setMember] = useState<MemberFilter>(initialMember);
-  const posts = filterPosts(instagramSnapshot.posts, topic, member);
+  const posts = filterPosts(allPosts, topic, member);
+  const postCounts = countPostsByCell(allPosts);
+  const manualPostCount = allPosts.filter((post) => post.source === "manual").length;
+  const hasUnknownMembers = allPosts.some((post) => post.records.some((record) => !record.memberId));
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -61,17 +61,18 @@ export function PostArchive({ initialTopic, initialMember = "all", onClose }: { 
         <p className="archive-date">
           {instagramSnapshot.capturedAt ? `${formatPostDate(instagramSnapshot.capturedAt)} 収録` : "投稿データは未収録"}
           {instagramSnapshot.coverage === "partial" ? " · 一部の投稿を収録" : ""}
+          {manualPostCount > 0 ? ` · 手動登録 ${manualPostCount}件` : ""}
         </p>
         <div className="post-filters">
           <label>
             お題
             <select value={topic} onChange={(event) => setTopic(event.target.value as TopicFilter)}>
-              <option value="all">すべてのお題（{instagramSnapshot.posts.length}件）</option>
+              <option value="all">すべてのお題（{allPosts.length}件）</option>
               {cells.map((cell) => (
                 <option key={cell.id} value={cell.id}>{cell.title}（{postCounts[cell.id]}件）</option>
               ))}
               <option value="unclassified">
-                お題以外・未分類（{instagramSnapshot.posts.filter((post) => post.records.length === 0).length}件）
+                お題以外・未分類（{allPosts.filter((post) => post.records.length === 0).length}件）
               </option>
             </select>
           </label>
@@ -94,7 +95,7 @@ export function PostArchive({ initialTopic, initialMember = "all", onClose }: { 
         {posts.length > 0 ? (
           <div className="post-list">
             {posts.map((post) => (
-              <PostCard key={post.id} post={post} topic={topic} member={member} />
+              <PostCard key={post.id} post={post} topic={topic} member={member} onDelete={onDelete} />
             ))}
           </div>
         ) : (
@@ -115,25 +116,20 @@ export function PostArchive({ initialTopic, initialMember = "all", onClose }: { 
   );
 }
 
-function PostCard({ post, topic, member }: { post: InstagramPost; topic: TopicFilter; member: MemberFilter }) {
+function PostCard({ post, topic, member, onDelete }: { post: InstagramPost; topic: TopicFilter; member: MemberFilter; onDelete: (postId: string) => Promise<void> }) {
   const records = post.records.filter(
     (record) => (topic === "all" || topic === record.cellId) && matchesMember(record.memberId, member)
   );
   return (
     <article className="post-card">
       <header className="post-card-header">
-        {post.publishedAt
-          ? <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt)}</time>
-          : <span>投稿日未確認</span>}
-        <a
-          className="source-link"
-          href={post.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${formatPostDate(post.publishedAt)}の元投稿をInstagramで開く`}
-        >
-          元投稿 <ExternalLink size={14} aria-hidden="true" />
-        </a>
+        <span>{post.publishedAt ? <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt)}</time> : "投稿日未確認"}{post.source === "manual" && <em>手動登録</em>}</span>
+        <span className="post-card-actions">
+          {post.source === "manual" && <button type="button" className="post-delete-button" onClick={() => void onDelete(post.id)} aria-label="この手動投稿を削除"><Trash2 size={13} aria-hidden="true" /></button>}
+          <a className="source-link" href={post.url} target="_blank" rel="noopener noreferrer" aria-label={`${formatPostDate(post.publishedAt)}の元投稿をInstagramで開く`}>
+            元投稿 <ExternalLink size={14} aria-hidden="true" />
+          </a>
+        </span>
       </header>
       {records.length > 0 ? (
         <ul className="post-records">
