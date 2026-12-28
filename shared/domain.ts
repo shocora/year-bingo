@@ -215,6 +215,20 @@ export function applyStateAction(currentState: BingoStateData, action: BingoActi
   };
 }
 
+export function scoreMembers(ownerOf: (cellId: CellId) => MemberId | null | undefined) {
+  return members.map((member) => {
+    let count = 0;
+    let total = 0;
+    cells.forEach((cell, index) => {
+      if (ownerOf(cell.id) === member.id) {
+        count += 1;
+        total += index + 1;
+      }
+    });
+    return { member, count, total };
+  });
+}
+
 export function getMember(memberId: MemberId) {
   return members.find((member) => member.id === memberId);
 }

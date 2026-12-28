@@ -2,14 +2,14 @@ import { ArrowRight, ArrowUpRight, Instagram } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cells, getMember, members } from "../../shared/domain";
 import type { InstagramPost } from "../data/instagram-posts";
-import { countLatestCellsByMember, filterPosts, formatPostDate, matchesMember, type MemberFilter, type TopicFilter } from "../lib/instagram-posts";
+import { rankLatestHolders, filterPosts, formatPostDate, matchesMember, type MemberFilter, type TopicFilter } from "../lib/instagram-posts";
 import { TopicIcon } from "./TopicIcon";
 
 type OpenArchive = (topic: TopicFilter, member?: MemberFilter) => void;
 
 export function RecordBoard({ onOpen, posts }: { onOpen: OpenArchive; posts: InstagramPost[] }) {
   const [member, setMember] = useState<MemberFilter>("all");
-  const latestCellCounts = useMemo(() => countLatestCellsByMember(posts), [posts]);
+  const standings = useMemo(() => rankLatestHolders(posts), [posts]);
 
   return (
     <>
@@ -17,11 +17,12 @@ export function RecordBoard({ onOpen, posts }: { onOpen: OpenArchive; posts: Ins
         <p>気になるマスから、みんなの発見をのぞいてみよう。</p>
         <span>各マスは最新の投稿</span>
       </div>
-      <section className="current-holder-summary" aria-label="最新記録を保持しているマス数">
-        <div className="holder-summary-label"><span>現在の保持マス</span><small>最新記録</small></div>
-        {members.map((person) => (
+      <section className="current-holder-summary" aria-label="保持マス数とマス番号の合計点">
+        <div className="holder-summary-label"><span>保持マス数順</span><small>同数ならマス番号の合計点が高い方が勝ち</small></div>
+        {standings.map(({ member: person, count, total }) => (
           <div className={`holder-count ${person.colorClass}`} key={person.id}>
-            <span><i />{person.name}</span><strong>{latestCellCounts[person.id]}<small>マス</small></strong>
+            <span><i />{person.name}</span><strong>{count}<small>マス</small></strong>
+            <small>合計 {total}点</small>
           </div>
         ))}
       </section>
@@ -58,12 +59,12 @@ export function RecordBoard({ onOpen, posts }: { onOpen: OpenArchive; posts: Ins
               key={cell.id}
               type="button"
               className={`topic-tile ${matchingPosts.length ? "has-records" : "no-records"} ${person ? `is-bingo-filled ${person.colorClass}` : ""}`}
-              aria-label={`${cell.title}の投稿 ${matchingPosts.length}件を見る`}
+              aria-label={`${index + 1}番 ${person ? person.name + " " : ""}${cell.title}の投稿 ${matchingPosts.length}件を見る`}
               onClick={() => onOpen(cell.id, member)}
             >
               <span className="topic-tile-top">
                 <span className={`topic-icon tone-${cell.tone}`}><TopicIcon cellId={cell.id} /></span>
-                <span className="topic-number">{person ? <><span className="member-dot" /><span className="topic-member-name">{person.name}</span><span className="topic-member-short">{person.shortName}</span></> : String(index + 1).padStart(2, "0")}</span>
+                <span className="topic-number">{index + 1}</span>
               </span>
               <span className="topic-title">{cell.title}</span>
               <strong className={`topic-value ${(latest?.value?.length ?? 0) > 8 ? "is-long" : ""}`}>

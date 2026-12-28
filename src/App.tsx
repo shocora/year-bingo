@@ -7,7 +7,7 @@ import {
   createEmptyPlacements,
   createEmptyValues,
   getMember,
-  members,
+  scoreMembers,
   sanitizePlacements,
   sanitizeValues,
   type BingoAction,
@@ -282,17 +282,7 @@ export default function App() {
     [placements]
   );
 
-  const memberCounts = useMemo(() => {
-    const counts = Object.fromEntries(members.map((member) => [member.id, 0])) as Record<MemberId, number>;
-
-    for (const memberId of Object.values(placements)) {
-      if (memberId) {
-        counts[memberId] += 1;
-      }
-    }
-
-    return counts;
-  }, [placements]);
+  const memberScores = useMemo(() => scoreMembers((id) => placements[id]), [placements]);
 
   const completedLineCount = bingoLines.filter((line) => line.every((index) => postCounts[cells[index].id] > 0)).length;
 
@@ -376,12 +366,12 @@ export default function App() {
       </section>
 
       <section className="member-dock" aria-label="メンバー">
-        {members.map((member) => (
+        {memberScores.map(({ member, count, total }) => (
           <button
             className={`member-chip ${member.colorClass} ${
               selectedMemberId === member.id ? "is-selected" : ""
             }`}
-            aria-label={`${member.name} ${memberCounts[member.id]}枚`}
+            aria-label={`${member.name} ${count}枚 合計${total}点`}
             aria-pressed={selectedMemberId === member.id}
             key={member.id}
             type="button"
@@ -390,7 +380,7 @@ export default function App() {
           >
             <span className="chip-dot">{member.shortName}</span>
             <span className="member-name">{member.name}</span>
-            <span className="member-count">{memberCounts[member.id]}枚</span>
+            <span className="member-count">{count}枚 · {total}点</span>
           </button>
         ))}
       </section>
@@ -442,6 +432,7 @@ export default function App() {
               key={cell.id}
             >
               <button className="cell-tap-target" type="button" onClick={() => handleCellTap(cell.id)}>
+                <span className="topic-number">{index + 1}</span>
                 <span className="cell-title">{cell.title}</span>
               </button>
               <label className="value-field">

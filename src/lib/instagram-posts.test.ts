@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cells, members } from "../../shared/domain";
 import { instagramSnapshot, type InstagramPost } from "../data/instagram-posts";
-import { countLatestCellsByMember, countPostsByCell, filterPosts, formatPostDate, getLatestRecordByCell } from "./instagram-posts";
+import { rankLatestHolders, countPostsByCell, filterPosts, formatPostDate, getLatestRecordByCell } from "./instagram-posts";
 
 describe("embedded Instagram archive", () => {
   it("includes every captured post once with valid topics, members, dates, and no embedded photos", () => {
@@ -50,13 +50,14 @@ describe("embedded Instagram archive", () => {
   it("counts the member currently holding each latest cell record", () => {
     const latest = getLatestRecordByCell(instagramSnapshot.posts);
     expect(Object.values(latest).filter(Boolean)).toHaveLength(24);
-    expect(countLatestCellsByMember(instagramSnapshot.posts)).toEqual({
-      ryo: 6,
-      murakami: 6,
-      kobari: 5,
-      mitchy: 2,
-      nissy: 5
-    });
+    const standings = rankLatestHolders(instagramSnapshot.posts);
+    expect(standings.map(({ member, count, total }) => [member.id, count, total])).toEqual([
+      ["murakami", 6, 67],
+      ["ryo", 6, 65],
+      ["kobari", 5, 80],
+      ["nissy", 5, 68],
+      ["mitchy", 2, 26]
+    ]);
   });
 
   it("uses Japan dates and original publish dates even when captions were edited later", () => {

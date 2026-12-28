@@ -1,4 +1,4 @@
-import { cells, members, type CellId, type MemberId } from "../../shared/domain";
+import { cells, scoreMembers, type CellId, type MemberId } from "../../shared/domain";
 import type { InstagramPost, InstagramRecord } from "../data/instagram-posts";
 
 export type TopicFilter = CellId | "all" | "unclassified";
@@ -23,16 +23,10 @@ export function getLatestRecordByCell(posts: InstagramPost[]): Record<CellId, In
   ) as Record<CellId, InstagramRecord | null>;
 }
 
-export function countLatestCellsByMember(posts: InstagramPost[]): Record<MemberId, number> {
-  const counts = Object.fromEntries(
-    members.map((member) => [member.id, 0])
-  ) as Record<MemberId, number>;
-
-  for (const record of Object.values(getLatestRecordByCell(posts))) {
-    if (record?.memberId) counts[record.memberId] += 1;
-  }
-
-  return counts;
+export function rankLatestHolders(posts: InstagramPost[]) {
+  const latest = getLatestRecordByCell(posts);
+  return scoreMembers((id) => latest[id]?.memberId)
+    .sort((a, b) => b.count - a.count || b.total - a.total);
 }
 
 export function filterPosts(posts: InstagramPost[], topic: TopicFilter, member: MemberFilter) {
